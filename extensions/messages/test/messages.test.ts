@@ -3104,6 +3104,44 @@ it('sends only the final result when a tell replies in the original request’s 
   expect(asker.posted[0].body).not.toHaveProperty('interim')
 })
 
+it('keeps a handed-on request from a tell back to the asking project', async () => {
+  const asker = await otherUltimate(() => [200, { result: 1 }])
+  const f = await remoteFixture(asker.url)
+  const key = 'handed-on'
+  const request = await actions.remote({ key, text: 'Run it\nHOLD', reply: true, from }, f.action())
+  await until(f.holding)
+  await f.opened.harness.commit((tx) => f.service().owed(tx, ROOT_CONVERSATION_ID, 'A1'), context)
+  f.hold.release()
+  await until(() => asker.posted.length === 1)
+  f.holdAgain()
+  await fireAutomation(f, 'A1', 'Need input\nHOLD')
+  await until(f.holding)
+  await f
+    .service()
+    .tell(ROOT_CONVERSATION_ID, { project: from.project, text: 'Which one?' }, context)
+  const tell = asker.posted[1].body as { key: string; text: string }
+  expect(tell.text).not.toContain('Result of tell')
+  expect(
+    (await f.opened.harness.snapshot(Serving, ROOT_CONVERSATION_ID, context))?.owners[request]
+      ?.owner,
+  ).toEqual({ kind: 'automation', id: 'A1' })
+  await actions.remoteReply({ key: tell.key, text: 'Noted, holding', failed: false }, f.action())
+  await until(async () =>
+    (await f.log())!.messages.some(
+      (m) => m.from === 'remote' && m.text === 'Noted, holding' && m.state === 'delivered',
+    ),
+  )
+  await until(f.reactorsSettled)
+  expect(asker.posted).toHaveLength(2)
+  f.hold.release()
+  await until(() => asker.posted.length === 3)
+  expect(asker.posted[2].body).toMatchObject({
+    key,
+    failed: false,
+    text: expect.stringContaining('Result of automation A1'),
+  })
+})
+
 it('a cancelled queued fire does not fail the request while the first fire can answer', async () => {
   const other = await otherUltimate(() => [200, { result: 1 }])
   const f = await remoteFixture(other.url)

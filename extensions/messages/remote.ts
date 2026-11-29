@@ -110,7 +110,7 @@ export async function tell(
       remote,
     })
     if (reply) {
-      const owned = await serve(host, tx, from, { kind: 'tell', key: remote.key })
+      const owned = await serve(host, tx, from, { kind: 'tell', key: remote.key }, remote)
       const branches = (await branchesReadThisRun(tx, from)).filter(
         (branch) => !owned.some((request) => request.from === branch),
       )

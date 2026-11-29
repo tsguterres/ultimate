@@ -117,7 +117,13 @@ function asker({ from, remote }: Pick<Serves, 'from' | 'remote'>) {
     : `conversation:${from}`
 }
 
-export async function serve(host: ExtensionHost, tx: Tx, to: ConversationId, owner: Owner) {
+export async function serve(
+  host: ExtensionHost,
+  tx: Tx,
+  to: ConversationId,
+  owner: Owner,
+  recipient?: Remote,
+) {
   if ((await tx.doc(Standing, ROOT_CONVERSATION_ID)).ultimate !== to) return []
   const inputs = await runInputs(tx, to)
   const assignedBy = inputs.at(-1)?.id
@@ -160,6 +166,9 @@ export async function serve(host: ExtensionHost, tx: Tx, to: ConversationId, own
     for (const { request, owner: current } of Object.values(owners))
       if (sameOwner(current, output.owner)) requests.set(request.message, request)
   }
+  if (recipient)
+    for (const [id, request] of requests)
+      if (asker(request) === asker({ from: 'remote', remote: recipient })) requests.delete(id)
   for (const request of requests.values())
     owners[request.message] = { request, owner, assignedBy, pending: [] }
   return [...requests.values()]
