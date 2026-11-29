@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal, onSettled } from 'solid-js'
+import { createEffect, createRoot, createSignal, onSettled, runWithOwner } from 'solid-js'
 import { api, formatKeys, holdEscape, registerShortcut, ROOT, useAction } from '@/sdk/solid'
 import { inProcess } from '../../lib/errors.shared.ts'
 import { capture } from './capture.web.ts'
@@ -7,7 +7,7 @@ import { SetSettingsAction, SettingsAction } from './refs.ts'
 import type { DictationSettings } from './refs.ts'
 import { createTalk } from './talk.web.ts'
 
-const settings = createRoot(() => {
+const createSettings = () => {
   const stored = useAction(SettingsAction, null, { conversation: ROOT, focus: true })
   const [pending, setPending] = createSignal<Partial<DictationSettings>>({})
   const read = <K extends keyof DictationSettings>(key: K, initial: DictationSettings[K]) =>
@@ -26,17 +26,20 @@ const settings = createRoot(() => {
     }
   }
   return { read, write }
-})
+}
 
-export const talkMode = () => settings.read('talk', 'tap')
-export const setTalkMode = (talk: DictationSettings['talk']) => void settings.write({ talk })
-export const shortcut = () => settings.read('shortcut', 'mod+shift+space')
-export const setShortcut = (keys: string) => void settings.write({ shortcut: keys })
-export const soundCues = () => settings.read('cues', true)
-export const setSoundCues = (cues: boolean) => void settings.write({ cues })
-export const streamingOn = () => settings.read('streaming', false)
-export const setStreaming = (streaming: boolean) => void settings.write({ streaming })
-export const pauseMs = () => settings.read('pauseMs', 700)
+let made: ReturnType<typeof createSettings> | undefined
+const settings = () => (made ??= runWithOwner(null, () => createRoot(createSettings)))
+
+export const talkMode = () => settings().read('talk', 'tap')
+export const setTalkMode = (talk: DictationSettings['talk']) => void settings().write({ talk })
+export const shortcut = () => settings().read('shortcut', 'mod+shift+space')
+export const setShortcut = (keys: string) => void settings().write({ shortcut: keys })
+export const soundCues = () => settings().read('cues', true)
+export const setSoundCues = (cues: boolean) => void settings().write({ cues })
+export const streamingOn = () => settings().read('streaming', false)
+export const setStreaming = (streaming: boolean) => void settings().write({ streaming })
+export const pauseMs = () => settings().read('pauseMs', 700)
 capture.setWantSamples(streamingOn)
 export const shortcutHint = () => ({
   gesture: talkMode(),
